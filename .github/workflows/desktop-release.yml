@@ -1,0 +1,48 @@
+name: Vyra Windows Desktop Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - name: Build installer
+        shell: powershell
+        run: ./scripts/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vyra-Windows-Installer
+          path: Vyra-Setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Vyra-build-log
+          path: build-windows.log
+  publish-draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Vyra-Windows-Installer
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum Vyra-Setup.exe > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" Vyra-Setup.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --draft --prerelease --title "Vyra $GITHUB_REF_NAME" --generate-notes
